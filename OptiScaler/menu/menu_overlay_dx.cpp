@@ -7,6 +7,9 @@
 #include <Config.h>
 #include <misc/DeferredRelease.h>
 
+#include <atomic>
+#include <mutex>
+
 #include <imgui/imgui_impl_dx11.h>
 #include <imgui/imgui_impl_dx12.h>
 #include <imgui/imgui_impl_win32.h>
@@ -707,6 +710,34 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
 
 ID3D12GraphicsCommandList* MenuOverlayDx::MenuCommandList() { return g_pd3dCommandList; }
 
+// XeFG presents (and draws the overlay) on its own thread while the game resizes on another.
+// Serialize overlay rendering against render target cleanup, and skip rendering during resizes.
+// The guard closes the gate first, then drains a draw already in flight. It is taken at the outermost
+// resize / teardown entry, before FG / PresentResize locks or SDK calls, and is not held afterwards.
+// Waits are bounded so an unforeseen lock cycle degrades to the old behaviour instead of a hang.
+static std::recursive_timed_mutex _overlayMutex;
+static std::atomic<int> _overlayResizeDepth { 0 };
+static thread_local int _threadResizeDepth = 0;
+
+MenuOverlayDx::ResizeGuard::ResizeGuard()
+{
+    _overlayResizeDepth.fetch_add(1, std::memory_order_acq_rel);
+
+    if (_threadResizeDepth++ == 0)
+    {
+        if (_overlayMutex.try_lock_for(std::chrono::milliseconds(500)))
+            _overlayMutex.unlock();
+        else
+            LOG_WARN("overlay draw did not drain within 500 ms");
+    }
+}
+
+MenuOverlayDx::ResizeGuard::~ResizeGuard()
+{
+    _threadResizeDepth--;
+    _overlayResizeDepth.fetch_sub(1, std::memory_order_acq_rel);
+}
+
 void MenuOverlayDx::CleanupRenderTarget(bool clearQueue, HWND hWnd)
 {
     LOG_FUNC();
@@ -718,6 +749,11 @@ void MenuOverlayDx::CleanupRenderTarget(bool clearQueue, HWND hWnd)
         fg->UpdateTarget();
         fg->Deactivate();
     }
+
+    // Deactivate stays outside the lock, it can wait on the FG present thread
+    std::unique_lock<std::recursive_timed_mutex> overlayLock(_overlayMutex, std::defer_lock);
+    if (!overlayLock.try_lock_for(std::chrono::milliseconds(500)))
+        LOG_WARN("overlay draw still running, cleaning up without the overlay lock");
 
     if (_dx11Device)
         CleanupRenderTargetDx11(false);
@@ -731,6 +767,20 @@ void MenuOverlayDx::Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     if (!Config::Instance()->OverlayMenu.value_or_default())
     {
         MenuOverlayBase::Present();
+        return;
+    }
+
+    if (_overlayResizeDepth.load(std::memory_order_acquire) > 0)
+    {
+        LOG_DEBUG("swapchain resize in progress, skipping overlay");
+        return;
+    }
+
+    // Never wait here: the resize thread may hold locks this present thread's caller depends on
+    std::unique_lock<std::recursive_timed_mutex> overlayLock(_overlayMutex, std::try_to_lock);
+    if (!overlayLock.owns_lock() || _overlayResizeDepth.load(std::memory_order_acquire) > 0)
+    {
+        LOG_DEBUG("overlay busy or resize started, skipping overlay");
         return;
     }
 

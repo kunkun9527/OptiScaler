@@ -1,193 +1,64 @@
-<div align="center">
+# OptiScaler（XeFG 多倍插帧解锁版）
 
-  ![Logo](https://github.com/user-attachments/assets/c7dad5da-0b29-4710-8a57-b58e4e407abd)
+这是 [OptiScaler](https://github.com/optiscaler/OptiScaler) 的一个分支，基于官方 master 的 [`5685a918`](https://github.com/optiscaler/OptiScaler/commit/5685a918)（2026-11-27）。
+做了两件事：在 Intel XeFG 上解锁多倍插帧（最高 6×），并修复切换窗口时的一个闪退。
+目前只在《蓝色星原》台服（DX11，RTX 4070 Laptop，DLSS + XeFG）上测过，其他游戏理论上也能用，但没有验证。
 
-</div>
-<hr />
-<br />
-<div align="center">
-  <a href="https://github.com/sponsors/cdozdil?frequency=one-time"><img src="images/gh-sponsor-red.png" /></a>
-  <a href="https://buymeacoffee.com/nitec"><img src="images/bmac.png" /></a>
-</div>
-<br />
+## 做了哪些修改
 
-## Table of Contents
+相对官方共改了 11 个文件，+400/−6 行。完整 diff 见本分支的提交记录。
 
-**1.** [**About**](#about)  
-**2.** [**How it works?**](#how-it-works)  
-**3.** [**Supported APIs and Upscalers**](#which-apis-and-upscalers-are-supported)  
-**4.** [**Installation**](#installation)  
-**5.** [**Known Issues**](#known-issues)  
-**6.** [**Compilation and Credits**](#compilation)  
-**7.** [**Wiki**](https://github.com/optiscaler/OptiScaler/wiki)
+1. **XeFG 多倍插帧解锁**（`OptiScaler/proxies/XeFGUnlock.h`，新文件）
+   - Intel 的 `libxess_fg.dll` 在非 Intel 显卡上会把插帧限制在 2×。这里在内存里修改已加载的 DLL 中的 5 处判断，把上限放开到 6×（插 5 帧），**磁盘上的文件不会被改动**。
+   - 只支持 `libxess_fg.dll` **1.3.1.78**，因为修改的偏移量是针对这个版本写死的。每一处写入后都会读回校验，任何一处失败就全部回滚，这时 XeFG 照常以原来的 2× 工作。
+   - 来源：移植自 [modulus-dot/azurpromilia-toolbox](https://github.com/modulus-dot/azurpromilia-toolbox) 附带的 OptiScaler 改版（`azur2`）。
+2. **插帧倍数设置失败时不再记成已生效**（`XeFG_Dx12.cpp`）：`SetNumInterpolatedFrames` 返回成功后，才更新当前倍数并触发 FG 切换。
+3. **修复切窗口闪退**（`menu_overlay_dx.*` 以及各处 resize 和释放路径）
+   - 原因：XeFG 的 Present 线程还在画 OptiScaler 覆盖层（菜单、FPS），游戏线程同时在 resize 交换链、释放覆盖层资源，两边抢同一批资源，导致 `0xC0000374` 堆损坏，或者 `Close: 80070057` 后闪退。Alt-Tab、切换窗口和全屏时容易触发。
+   - 修复：加了一个全局"resize 进行中"标志 `MenuOverlayDx::ResizeGuard`。resize 前先关上这个标志，并等正在进行的覆盖层绘制结束，最多等 500 ms；绘制前用 `try_lock` 加锁，拿到锁后再检查一次标志。所有会 resize 或销毁交换链的路径都加了这个保护，包括 Dx11wDx12、FGHooks、wrapped swapchain 和 XeFG 的销毁。
+   - 切窗口卡死的另一个原因是旧版会强行释放 XeFG 的 backbuffer，官方已在 `34917612` 删掉这段代码。本分支基于新版，自带这个修复。
+4. 新增两个配置项：`[XeFG] UnlockMFG`、`[XeFG] MaxInterpolatedFrames`，说明见下面的"使用"。
 
-<br />
-<div align="center">
-  <a href="https://discord.gg/wEyd9w4hG5"><img src="https://img.shields.io/badge/OptiScaler-blue?style=for-the-badge&logo=discord&logoColor=white&logoSize=auto&color=5865F2" alt="Discord invite"></a>
-  <a href="https://github.com/optiscaler/OptiScaler/releases/latest"><img src="https://img.shields.io/badge/Download-Stable-green?style=for-the-badge&logo=github&logoSize=auto" alt="Stable release"></a>
-  <a href="https://github.com/optiscaler/OptiScaler/releases/tag/nightly"><img src="https://img.shields.io/badge/Download-Nightly-purple?style=for-the-badge&logo=github&logoSize=auto" alt="Nightly release"></a>
-  <a href="https://github.com/optiscaler/OptiScaler/wiki"><img src="https://img.shields.io/badge/Documentation-blue?style=for-the-badge&logo=gitbook&logoColor=white&logoSize=auto" alt="Wiki"></a>
-</div>
-<div align="center">
-  <a href="https://github.com/optiscaler/OptiScaler/releases"><img src="https://img.shields.io/github/downloads/optiscaler/optiscaler/total?style=for-the-badge&logo=gitextensions&logoSize=auto&label=Total" alt="Total DL"></a>
-  <a href="https://github.com/optiscaler/OptiScaler/releases/latest"><img src="https://img.shields.io/github/downloads/optiscaler/optiscaler/latest/total?style=for-the-badge&logo=gitextensions&logoSize=auto&label=Stable&color=green&logoColor=white" alt="Stable DL"></a>
-  <a href="https://github.com/optiscaler/OptiScaler/releases/tag/nightly"><img src="https://img.shields.io/github/downloads/optiscaler/OptiScaler/nightly/total?style=for-the-badge&logo=gitextensions&logoColor=white&logoSize=auto&label=Nightly&color=purple" alt="Nightly DL"></a>
-  <a href="https://github.com/optiscaler/OptiScaler/stargazers"><img src="https://img.shields.io/github/stars/optiscaler/optiscaler?style=for-the-badge&logo=githubsponsors&logoColor=white&label=S.T.A.R.S." alt="Stars"></a>
-</div>
+## 安装
 
+1. 先按官方方式装好 OptiScaler：下载[官方发布包](https://github.com/optiscaler/OptiScaler/releases)（建议用 nightly），把全部文件解压到游戏主程序所在的目录。然后运行 `setup_windows.bat`，或者手动把 `OptiScaler.dll` 改名为 `dxgi.dll`、`winmm.dll` 或 `version.dll` 中的一个（游戏用哪个名字能加载，就用哪个）。
+2. 用本分支编译出的 `OptiScaler.dll` 替换掉上一步的 DLL，**文件名保持不变**。
+3. 确认游戏目录下的 `libxess_fg.dll` 版本是 1.3.1.78（右键 → 属性 → 详细信息）。版本不对时 OptiScaler 照常工作，只是解锁不会生效。
 
-## About
+### 自己编译
+需要 Visual Studio 2022（MSVC v143），以及 NuGet 包 `Microsoft.Direct3D.D3D12` 1.615.1 的头文件。Windows SDK 22621 自带的 D3D12 头文件太旧，缺少需要的声明。
 
-**OptiScaler** is a tool that lets you replace upscalers in games that ***already support DLSS2+ / FSR2+ / XeSS*** ($`^1`$), as well as manage ***frame generation*** in already mentioned games _(either by replacing existing FG options or enabling it in DX12 games through experimental ***OptiFG***)_. It also offers extensive customization options for all users, including those with Nvidia GPUs using DLSS.
+```bat
+git clone --recursive https://github.com/kunkun9527/OptiScaler
+cd OptiScaler
+set CL=/I<Microsoft.Direct3D.D3D12.1.615.1 路径>\build\native\include /utf-8
+msbuild OptiScaler\OptiScaler.vcxproj -p:Configuration=Release -p:Platform=x64 -t:Rebuild
+```
+编译结果在 `OptiScaler\x64\Release\a\OptiScaler.dll`。
 
-> [!CAUTION]
-> * We've been informed about some **FAKE websites** presenting themselves as OptiScaler team, so we would like to strongly highlight that we **DO NOT HAVE an official website!**  
-> * We **DON'T have an official manager app**, so please be careful when downloading or using them! And please don't bother us to provide support for something which isn't even ours!
-> * Only **LEGIT places** are this Github, our Discord server and Nitec's NexusMods page.  
-> * OptiScaler is **FREE**, any kind of monetary requirements are scams!  
+### 带反作弊的游戏
+有些反作弊会拦截未签名的代理 DLL。比如《蓝色星原》的 ACE 会报 `Unknown error (dxgi.dll)`，然后关掉游戏。这种情况可以用本机的自签名证书给 DLL 签名，再把证书加入"当前用户 → 受信任的根"。**注入第三方 DLL 有封号风险，用不用请自行判断。**
 
-> [!TIP]
-> _For example, if a game has DLSS only, OptiScaler can be used to replace DLSS with XeSS or FSR 3.1 (also works for FSR2-only games, like The Outer Worlds Spacer's Choice, albeit requires manually providing nvngx_dlss.dll)._
+## 使用
 
-**Key aspects of OptiScaler:**
-- Enables usage of XeSS, FSR2, FSR3, **FSR4**$`^2`$ (_officially, RDNA4 and RDNA3 dGPUs only_) and DLSS in (temporal) upscaler-enabled games
-- Allows users to fine-tune their upscaling experience with a wide range of tweaks and enhancements (RCAS & MAS, Output Scaling, DLSS Presets, Ratio & DRS Overrides etc.)
-- Since v0.7.0+, added ***experimental DX12*** frame generation support with possible HUDfix solution ([**OptiFG**](#optifg--hudfix-experimental-hud-ghosting-fix))
-- Supports [**Fakenvapi**](#installation) integration - enables Reflex hooking and injecting _Anti-Lag 2_ (RDNA1+ only), _LatencyFlex_ (LFX) or _XeLL_ - _bundled since 0.9_  
-- Since v0.7.7, added support for **Nukem's** FSR3-FG mod [**dlssg-to-fsr3**](#installation), only supports games with ***native DLSS-FG*** - _bundled since 0.9_
-- Since v0.7.8, added **ASI plugin loading** support (_disabled_ by default (`LoadAsiPlugins=` in INI), loads from customisable folder, default `plugins`)
-- New project - [**OptiPatcher**](https://github.com/optiscaler/OptiPatcher) - an ASI Plugin for OptiScaler for enabling DLSS and DLSSG inputs without spoofing in ***supported games***.
-- Since v0.7.8, OptiScaler is now automatically applying certain game patches for a better out-of-the-box experience
-- Since v0.9.0, separated FG Inputs and Outputs, added XeFG and FSR4-FG support, as well as bundled Fakenvapi and Nukem's FSR3-FG mod
-- For a detailed list of all features, check [Features](Features.md)
+1. 进游戏，在游戏设置里打开 **DLSS**（或其他超分）。
+2. 按 `Insert` 打开 OptiScaler 菜单：FG 输入选 `Upscaler`（OptiFG），输出选 `XeFG`，再选插帧倍数（2×～6×）。
+3. 在 `OptiScaler.log` 里看到下面这一行，就说明解锁成功：
+   ```
+   XeFG unlock: 5 of 5 patches applied (0 skipped), MFG enabled up to 6X
+   ```
 
+`OptiScaler.ini` 里相关的设置：
 
-> [!IMPORTANT]
-> _**Always check the [Wiki Compatibility list](https://github.com/optiscaler/OptiScaler/wiki) for known game issues and workarounds.**_  
-> Also please check the  [***OptiScaler known issues***](#known-issues) at the end regarding **RTSS** compatibility.  
-> A separate [***FSR4 Compatibility list***](https://github.com/optiscaler/OptiScaler/wiki/FSR4-Compatibility-List) is available for community-sourced tested games.  
-> ***[3]** For **not bundled** items, please check [Installation](#installation).*  
+| 设置 | 说明 |
+|---|---|
+| `[XeFG] UnlockMFG` | 是否打 XeFG 解锁补丁，默认（auto）为 true |
+| `[XeFG] MaxInterpolatedFrames` | 解锁后的插帧上限，范围 1～5，默认（auto）为 5，即 6× |
+| `[XeFG] InterpolationCount` | 当前插帧数：1 = 2×，2 = 3×……5 = 6×。也可以在菜单里改 |
+| `[XeFG] ForceBorderless` | 建议设为 true，XeFG 不支持独占全屏 |
 
-> [!NOTE]
-> ### Upscaler notes
-> <details>
->  <summary><b>Click for [1], [2] </b></summary>  
->  
-> **[1]** For **Unreal Engine** games, only UE XeSS -> Opti XeSS/FSR4 work  
->  
-> *Regarding **XeSS** inputs, since **Unreal Engine plugin** does not provide depth, replacing in-game XeSS breaks other upscalers (e.g. Redout 2 as a XeSS-only game), but you can still apply RCAS sharpening to XeSS to reduce blurry visuals.* 
->
-> *Regarding **FSR inputs**, FSR 3.1 is the first version with a fully standardised, forward-looking API and should be fully supported. Since FSR2 and FSR3 support custom interfaces, game support will depend on the developers' implementation. With Unreal Engine games, you might need [ini tweaks](https://github.com/optiscaler/OptiScaler/wiki/Unreal-Engine-Tweaks) for FSR inputs.*  
->
-> **[2]** *Regarding **FSR4**, please check [FSR4 Compatibility list](https://github.com/optiscaler/OptiScaler/wiki/FSR4-Compatibility-List) for known supported games and general info.*
-> 
-> </details>
+注意：XeFG 在 N 卡上用的是通用着色器，倍数越高，GPU 开销越大，延迟也越高。插帧前的基础帧率最好在 50 以上。
 
+## 许可证
 
-## Official Discord Server: [OptiScaler](https://discord.gg/wEyd9w4hG5)
-
-*This project is based on [PotatoOfDoom](https://github.com/PotatoOfDoom)'s excellent [CyberFSR2](https://github.com/PotatoOfDoom/CyberFSR2).*
-
-## How it works?
-* OptiScaler acts as a middleware, it intercepts upscaler calls from the game (_**Inputs**_) and redirects them to the chosen upscaling backend (_**Output**_), allowing user to replace one technology with another one. **Inputs -> OptiScaler -> Outputs**  
-* _Or put more bluntly, **Input** is the upscaler used in game settings, and **Output** the one selected in Opti Overlay._
-* _Same goes for FG options which are separated into **FG Input** and **FG Output**._
-
-> [!NOTE]
-> * Pressing **`Insert`** should open the Optiscaler **Overlay** in-game with all of the options (_`ShortcutKey=` can be changed in the INI file, or under **Keybinds** in the overlay_). 
-> * Pressing **`Page Up`** shows the performance stats overlay in the top left, and can be cycled between different modes with **`Page Down`** (_keybinds customisable in the overlay_).  
-> * If Opti overlay is instantly disappearing after trying Insert a few times, maybe try **`Alt + Insert`** ([reported workaround](https://github.com/optiscaler/OptiScaler/issues/484) for alternate keyboard layouts).
-
-![inputs_and_outputs](https://github.com/user-attachments/assets/7ff37fd7-515f-488d-99ff-faa586e206fc)
-
-## Which APIs and Upscalers are Supported?
-Currently **OptiScaler** can be used with DirectX 11, DirectX 12 and Vulkan, but each API has different sets of supported upscalers.  
-[**OptiFG**](#optifg--hudfix-experimental-hud-ghosting-fix) currently **only supports DX12** and is explained in a separate paragraph.
-
-#### For DirectX 12
-- XeSS (Default)
-- FSR 2.1.2, 2.2.1
-- FSR 3.X (and FSR 2.3.X)
-- FSR 4.X (via FSR 3.X/4, _officially RDNA4 and RDNA3 dGPUs only_)
-- DLSS
-
-#### For DirectX 11
-- FSR 2.2.1 (Default, native DX11)
-- FSR 3.1.2 (unofficial port to native DX11)
-- DLSS (native DX11)
-- XeSS 2.X (native DX11, _Intel ARC only_)
-- XeSS, FSR 2.1.2, 2.2.1, FSR 3.X w/Dx12 (_via D3D11on12_)$`^1`$
-- FSR 4.X (via FSR 3.X/4 w/Dx12 interop, _officially RDNA4 and RDNA3 dGPUs only_)
-
-> [!NOTE]
-> <details>
->  <summary><b>Expand for [1]</b></summary>
->
-> _**[1]** These implementations use a background DirectX12 device to be able to use DX12-only upscalers. There's a performance penalty up to 10-ish % for this method, but allows many more upscaler options. Also native DX11 implementation of FSR 2.2.1 is a backport from Unity renderer and has its own problems of which some were fixed by OptiScaler._
-> </details>
-
-#### For Vulkan
-- FSR 4.X (via FSR 3.X/4 w/Dx12 interop, _officially RDNA4 and RDNA3 dGPUs only_)
-- FSR2 2.1.2 (Default), 2.2.1
-- FSR3 3.1 (and FSR2 2.3.2)
-- DLSS
-- XeSS 2.x
-
-#### OptiFG + HUDfix (experimental HUD ghosting fix) 
-**OptiFG** was added with **v0.7** and is **only supported in DX12**. 
-It's an **experimental** way of adding FG to games without native Frame Generation, or can also be used as a last case scenario if the native FG is not working properly.  
-* Currently supports FSR3-FG (requires HUDfix to avoid HUD ghosting), XeFG and FSR4-FG (ML model deals with the HUD, so may or may not require HUDfix).
-
-For more information on OptiFG and how to use it, please check the Wiki page - [OptiFG](https://github.com/optiscaler/OptiScaler/wiki/OptiFG).
-
-
-## Installation
-> [!CAUTION]
-> _**Warning**: **Do not use this mod with online games.** It may trigger anti-cheat software and cause bans!_
-
-> [!IMPORTANT]
-> **For installation steps, please check the [**Wiki**](https://github.com/optiscaler/OptiScaler/wiki)**  
-
-## Configuration
-Please check [this](Config.md) document for configuration parameters and explanations. If your GPU is not an Nvidia one, check [GPU spoofing options](Spoofing.md) *(Will be updated)*
-
-## Known Issues
-
-> [!NOTE]
-> **For a list of known issues, please check the [**Wiki**](https://github.com/optiscaler/OptiScaler/wiki)**.
-> 
-> Also worth checking the [Compatibility List](https://github.com/optiscaler/OptiScaler/wiki/Compatibility-List) for possible game issues and their fixes.
-
-## Compilation
-
-### Requirements
-* Visual Studio 2022
-
-### Instructions
-* Clone this repo with **all of its submodules**.
-* Open the OptiScaler.sln with Visual Studio 2022.
-* Build the project
-
-## Thanks
-* @PotatoOfDoom for CyberFSR2
-* @Artur for DLSS Enabler and helping me implement NVNGX api correctly
-* @LukeFZ & @Nukem for their great mods and sharing their knowledge 
-* @FakeMichau for continous support, testing and feature creep
-* @QM for continous testing efforts and helping me to reach games
-* @TheRazerMD for continous testing and support
-* @Cryio, @krispy, @krisshietala, @Lordubuntu, @scz, @Veeqo for their hard work on (now outdated) [compatibility matrix](https://docs.google.com/spreadsheets/d/1qsvM0uRW-RgAYsOVprDWK2sjCqHnd_1teYAx00_TwUY)
-* And the whole DLSS2FSR community for all their support
-
-## Credit
-This project uses [FreeType](https://gitlab.freedesktop.org/freetype/freetype) licensed under the [FTL](https://gitlab.freedesktop.org/freetype/freetype/-/blob/master/docs/FTL.TXT)
-
-## Sponsors
-<table>
- <tbody>
-  <tr>
-   <td align="center"><img alt="[SignPath]" src="https://avatars.githubusercontent.com/u/34448643" height="30"/></td>
-   <td>Free code signing on Windows provided by <a href="https://signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a></td>
-  </tr>
- </tbody>
-</table>
-
+和官方 OptiScaler 一样，使用 [GPL-3.0](LICENSE)。其他文档（Config.md、Features.md 等）都是官方原样，适用于官方版本。

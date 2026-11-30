@@ -667,6 +667,7 @@ void XeFG_Dx12::DestroyFGContext()
 
 bool XeFG_Dx12::Shutdown()
 {
+    MenuOverlayDx::ResizeGuard overlayResizeGuard;
     MenuOverlayDx::CleanupRenderTarget(true, NULL);
 
     if (_fgContext != nullptr)
@@ -757,19 +758,21 @@ bool XeFG_Dx12::Dispatch()
         {
             LOG_INFO("Interpolation count changed {} -> {}", _framesToInterpolate, targetCount);
 
-            // XeFG 3.x changes the count at the next frame, Dynamic MFG's own changes skip the FG toggle
-            if (!dynamicChange)
-                state.WAR_xefgRequestFGToggle = true;
-
 #ifndef DONT_USE_XMX
             ScopedSkipSpoofingGlobal skipSpoofingGlobal {};
 #endif // !DONT_USE_XMX
 
             auto intResult = XeFGProxy::SetNumInterpolatedFrames()(_swapChainContext, targetCount);
 
-            _framesToInterpolate = targetCount;
+            if (intResult == XEFG_SWAPCHAIN_RESULT_SUCCESS)
+            {
+                _framesToInterpolate = targetCount;
 
-            if (intResult != XEFG_SWAPCHAIN_RESULT_SUCCESS)
+                // XeFG 3.x changes the count at the next frame, Dynamic MFG's own changes skip the FG toggle
+                if (!dynamicChange)
+                    state.WAR_xefgRequestFGToggle = true;
+            }
+            else
             {
                 LOG_ERROR("SetNumInterpolatedFrames error: {} ({})", magic_enum::enum_name(intResult),
                           (UINT) intResult);

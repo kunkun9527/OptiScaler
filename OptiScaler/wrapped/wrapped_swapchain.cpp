@@ -870,6 +870,8 @@ ULONG STDMETHODCALLTYPE WrappedIDXGISwapChain4::Release()
     if (ret == 0)
     {
         {
+            MenuOverlayDx::ResizeGuard overlayResizeGuard;
+
 #ifdef USE_LOCAL_MUTEX
             OwnedLockGuard lock(_localMutex, 999);
 #endif
@@ -1068,6 +1070,8 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::ResizeBuffers(UINT BufferCount
                                                                 DXGI_FORMAT NewFormat, UINT SwapChainFlags)
 {
     LOG_DEBUG("");
+
+    MenuOverlayDx::ResizeGuard overlayResizeGuard;
 
     // Owner 7 is a mode switch waiting for the window to handle this resize
     // Unlock the locked FG, currentFG can change meanwhile
@@ -1420,6 +1424,8 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::ResizeBuffers1(UINT BufferCoun
                                                                  IUnknown* const* ppPresentQueue)
 {
     LOG_DEBUG("");
+
+    MenuOverlayDx::ResizeGuard overlayResizeGuard;
 
     // Owner 7 is a mode switch waiting for the window to handle this resize
     // Unlock the locked FG, currentFG can change meanwhile

@@ -737,6 +737,9 @@ class Config
     CustomOptional<std::string, NoDefault> FSRFGProvider;
 
     // XeFG
+    static constexpr int32_t XeFGMaxInterpolations = 5;
+    CustomOptional<bool> FGXeFGUnlockEnabled { true }; // Azur port: unlock MFG in libxess_fg 1.3.1.78
+    CustomOptional<int> FGXeFGMaxInterpolatedFrames { XeFGMaxInterpolations };
     CustomOptional<bool> FGXeFGIgnoreInitChecks { false };
     CustomOptional<int> FGXeFGInterpolationCount { 1 };
     CustomOptional<bool> FGXeFGDynamicMFG { false };          // Count picked up to FGXeFGInterpolationCount
