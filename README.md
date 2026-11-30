@@ -1,5 +1,7 @@
 # OptiScaler（XeFG 多倍插帧解锁版）
 
+**中文** | [English](README.en.md)
+
 这是 [OptiScaler](https://github.com/optiscaler/OptiScaler) 的一个分支，基于官方 master 的 [`5685a918`](https://github.com/optiscaler/OptiScaler/commit/5685a918)（2026-11-27）。
 做了两件事：在 Intel XeFG 上解锁多倍插帧（最高 6×），并修复切换窗口时的一个闪退。
 目前只在《蓝色星原》台服（DX11，RTX 4070 Laptop，DLSS + XeFG）上测过，其他游戏理论上也能用，但没有验证。
