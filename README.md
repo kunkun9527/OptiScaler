@@ -19,29 +19,35 @@
    - 切窗口卡死的另一个原因是旧版会强行释放 XeFG 的 backbuffer，官方已在 `34917612` 删掉这段代码。本分支基于新版，自带这个修复。
 4. 新增两个配置项：`[XeFG] UnlockMFG`、`[XeFG] MaxInterpolatedFrames`，说明见下面的"使用"。
 
-## 安装
+## 安装（蓝色星原台服）
 
-1. 先按官方方式装好 OptiScaler：下载[官方发布包](https://github.com/optiscaler/OptiScaler/releases)（建议用 nightly），把全部文件解压到游戏主程序所在的目录。然后运行 `setup_windows.bat`，或者手动把 `OptiScaler.dll` 改名为 `dxgi.dll`、`winmm.dll` 或 `version.dll` 中的一个（游戏用哪个名字能加载，就用哪个）。
-2. 用本分支编译出的 `OptiScaler.dll` 替换掉上一步的 DLL，**文件名保持不变**。
-3. 确认游戏目录下的 `libxess_fg.dll` 版本是 1.3.1.78（右键 → 属性 → 详细信息）。版本不对时 OptiScaler 照常工作，只是解锁不会生效。
+**风险先看**：这是改客户端。游戏有 ACE 反作弊，目前实测能放行，但不代表官方允许，也不保证以后不封，账号风险自负。
+
+1. 完全退出游戏和启动器。到 [Releases](https://github.com/kunkun9527/OptiScaler/releases) 下载 `OptiScaler-XeFG-MFG-unlock-*.zip`。
+2. 把压缩包里的**全部内容**复制到 `AzurPromilia.exe` 所在的文件夹，包括 `dxgi.dll`、`OptiScaler.ini`、`OptiScaler\`、`签名工具\` 和说明文件。压缩包里已经带了 `libxess_fg.dll` 1.3.1.78 等运行库，不用再装官方版。
+3. 双击 `签名工具\一键签名.bat`。Windows 弹出“是否安装此证书”时点“是”，看到 `签名成功：Valid` 就完成了。
+4. 启动游戏。
+
+**为什么要自己签名**：ACE 会拦截没签名的 `dxgi.dll`，报 `Unknown error (dxgi.dll)` 后关掉游戏。发布包里的 DLL 不带签名，签名工具会在**你自己的电脑上**生成一张只属于你的证书，只信任给当前用户，签完立刻删除私钥。整个过程不需要导入任何别人的证书。脚本源码在 [`tools/sign/`](tools/sign/)。
+
+卸载：先运行 `签名工具\删除签名证书.bat`，再删除上面复制进去的文件。**不要删游戏根目录自带的 `nvngx_dlss.dll`。**
+
+其他游戏：先按官方方式装好 OptiScaler，再用本分支的 DLL 替换官方 DLL，文件名保持不变。多倍解锁要求 `libxess_fg.dll` 是 1.3.1.78，版本不对时只是不解锁，其他功能照常工作。
 
 ### 自己编译
-需要 Visual Studio 2022（MSVC v143），以及 NuGet 包 `Microsoft.Direct3D.D3D12` 1.615.1 的头文件。Windows SDK 22621 自带的 D3D12 头文件太旧，缺少需要的声明。
+需要 Visual Studio 2022（MSVC v143）和 NuGet 包 `Microsoft.Direct3D.D3D12` 1.615.1 的头文件。Windows SDK 22621 自带的 D3D12 头文件太旧，缺少需要的声明。
 
 ```bat
 git clone --recursive https://github.com/kunkun9527/OptiScaler
 cd OptiScaler
 set CL=/I<Microsoft.Direct3D.D3D12.1.615.1 路径>\build\native\include /utf-8
-msbuild OptiScaler\OptiScaler.vcxproj -p:Configuration=Release -p:Platform=x64 -t:Rebuild
+msbuild OptiScaler\OptiScaler.vcxproj -p:Configuration=Release -p:Platform=x64 -p:SolutionDir=%CD%\ -t:Rebuild
 ```
-编译结果在 `OptiScaler\x64\Release\a\OptiScaler.dll`。
-
-### 带反作弊的游戏
-有些反作弊会拦截未签名的代理 DLL。比如《蓝色星原》的 ACE 会报 `Unknown error (dxgi.dll)`，然后关掉游戏。这种情况可以用本机的自签名证书给 DLL 签名，再把证书加入"当前用户 → 受信任的根"。**注入第三方 DLL 有封号风险，用不用请自行判断。**
+编译结果在 `x64\Release\a\OptiScaler.dll`。请用 `-t:Rebuild` 做完整重编，增量编译可能在预编译头上报 `/utf-8` 不一致。
 
 ## 使用
 
-1. 进游戏，在游戏设置里打开 **DLSS**（或其他超分）。
+1. 进游戏，在游戏设置里打开 **DLSS**（或其他超分）。发布包自带的 `OptiScaler.ini` 已经配好：输入 Upscaler、输出 XeFG、2×。
 2. 按 `Insert` 打开 OptiScaler 菜单：FG 输入选 `Upscaler`（OptiFG），输出选 `XeFG`，再选插帧倍数（2×～6×）。
 3. 在 `OptiScaler.log` 里看到下面这一行，就说明解锁成功：
    ```
