@@ -475,6 +475,21 @@ class StreamlineProxy
         if (_isD3D12Inited)
             return true;
 
+        // slSetD3DDevice inits NGX, which lands in our NVSDK_NGX_D3D12_Init_Ext -> D3D12Hooks::HookDevice,
+        // which calls back here on the same thread before _isD3D12Inited is set. A nested slInit throws inside
+        // Streamline. Per thread, so calls from other threads go on as before.
+        if (_isD3D12Initializing)
+        {
+            LOG_DEBUG("Skipping re-entrant call");
+            return false;
+        }
+
+        _isD3D12Initializing = true;
+        struct ResetFlag
+        {
+            ~ResetFlag() { _isD3D12Initializing = false; }
+        } resetFlag;
+
         // A Vulkan game's D3D12 devices, like the ones for interop, don't get it back
         if (_isVulkanRequested)
         {
@@ -618,6 +633,7 @@ class StreamlineProxy
     inline static bool _isD3D11Inited = false;
     inline static bool _isD3D12Inited = false;
     inline static bool _isD3D12Requested = false;
+    inline static thread_local bool _isD3D12Initializing = false;
     inline static bool _isVulkanInited = false;
     inline static bool _isVulkanRequested = false;
     inline static bool _isInitializing = false;
