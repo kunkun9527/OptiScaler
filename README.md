@@ -3,12 +3,12 @@
 **中文** | [English](README.en.md)
 
 这是 [OptiScaler](https://github.com/optiscaler/OptiScaler) 的一个分支，基于官方 master 的 [`5685a918`](https://github.com/optiscaler/OptiScaler/commit/5685a918)（2026-11-27）。
-做了两件事：在 Intel XeFG 上解锁多倍插帧（最高 6×），并修复切换窗口时的一个闪退。
+主要做了两件事：在 Intel XeFG 上解锁多倍插帧（最高 6×），并修复切换窗口时的一个闪退；另外修了 DLSSG 输出初始化时的一个崩溃。
 目前只在《蓝色星原》台服（DX11，RTX 4070 Laptop，DLSS + XeFG）上测过，其他游戏理论上也能用，但没有验证。
 
 ## 做了哪些修改
 
-相对官方共改了 11 个文件，+400/−6 行。完整 diff 见本分支的提交记录。
+相对官方共改了 12 个文件，+416/−6 行。完整 diff 见本分支的提交记录。
 
 1. **XeFG 多倍插帧解锁**（`OptiScaler/proxies/XeFGUnlock.h`，新文件）
    - Intel 的 `libxess_fg.dll` 在非 Intel 显卡上会把插帧限制在 2×。这里在内存里修改已加载的 DLL 中的 5 处判断，把上限放开到 6×（插 5 帧），**磁盘上的文件不会被改动**。
@@ -19,7 +19,8 @@
    - 原因：XeFG 的 Present 线程还在画 OptiScaler 覆盖层（菜单、FPS），游戏线程同时在 resize 交换链、释放覆盖层资源，两边抢同一批资源，导致 `0xC0000374` 堆损坏，或者 `Close: 80070057` 后闪退。Alt-Tab、切换窗口和全屏时容易触发。
    - 修复：加了一个全局"resize 进行中"标志 `MenuOverlayDx::ResizeGuard`。resize 前先关上这个标志，并等正在进行的覆盖层绘制结束，最多等 500 ms；绘制前用 `try_lock` 加锁，拿到锁后再检查一次标志。所有会 resize 或销毁交换链的路径都加了这个保护，包括 Dx11wDx12、FGHooks、wrapped swapchain 和 XeFG 的销毁。
    - 切窗口卡死的另一个原因是旧版会强行释放 XeFG 的 backbuffer，官方已在 `34917612` 删掉这段代码。本分支基于新版，自带这个修复。
-4. 新增两个配置项：`[XeFG] UnlockMFG`、`[XeFG] MaxInterpolatedFrames`，说明见下面的"使用"。
+4. **修复 DLSSG 初始化时 Streamline 异常**（`proxies/Streamline_Proxy.h`）：`FGOutput=DLSSG` 时，`slSetD3DDevice` 会经 NGX 初始化回调到 `D3D12Hooks::HookDevice`，在同一线程里再次进入 `StreamlineProxy::InitWithD3D12`，嵌套的 `slInit` 让 Streamline 抛异常并写出 dump，随后 OptiScaler 提示 "No DLSSG Support"。现在同一线程的重入调用会直接跳过（标志为 `thread_local`，不影响其他线程）。用 XeFG 时不经过这段代码。
+5. 新增两个配置项：`[XeFG] UnlockMFG`、`[XeFG] MaxInterpolatedFrames`，说明见下面的"使用"。
 
 ## 安装（蓝色星原台服）
 

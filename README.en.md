@@ -3,12 +3,12 @@
 [中文](README.md) | **English**
 
 This is a fork of [OptiScaler](https://github.com/optiscaler/OptiScaler), based on upstream master [`5685a918`](https://github.com/optiscaler/OptiScaler/commit/5685a918) (2026-11-27).
-It adds two things: multi-frame generation on Intel XeFG, up to 6×, and a fix for a crash when switching windows.
+It mainly adds two things: multi-frame generation on Intel XeFG, up to 6×, and a fix for a crash when switching windows. It also fixes a crash during DLSSG output initialization.
 So far it has only been tested on *Azur Promilia* (Taiwan client; DX11, RTX 4070 Laptop, DLSS + XeFG). Other games should work too, but they are untested.
 
 ## Changes
 
-11 files changed compared with upstream, +400/−6 lines. See this branch's commit history for the full diff.
+12 files changed compared with upstream, +416/−6 lines. See this branch's commit history for the full diff.
 
 1. **XeFG multi-frame generation unlock** (`OptiScaler/proxies/XeFGUnlock.h`, new file)
    - On non-Intel GPUs, Intel's `libxess_fg.dll` caps frame generation at 2×. This fork patches 5 checks in the DLL after it has been loaded into memory, raising the cap to 6× (5 generated frames). **The file on disk is never modified.**
@@ -19,7 +19,8 @@ So far it has only been tested on *Azur Promilia* (Taiwan client; DX11, RTX 4070
    - Cause: XeFG's present thread could still be drawing the OptiScaler overlay (menu, FPS counter) while the game thread resized the swapchain and released the overlay's resources. The two threads raced on the same resources, which led to `0xC0000374` heap corruption, or to a crash after `Close: 80070057`. Alt-Tab, focus changes and fullscreen switches are the usual triggers.
    - Fix: a global "resize in progress" gate, `MenuOverlayDx::ResizeGuard`. Before a resize, the gate is closed and any overlay draw already in progress is allowed to finish (waiting at most 500 ms). The overlay takes its lock with `try_lock` and checks the gate again once it holds the lock. The guard covers every path that resizes or destroys a swapchain: Dx11wDx12, FGHooks, the wrapped swapchain, and XeFG teardown.
    - Window switching also used to hang because older builds forcibly released XeFG's backbuffers. Upstream removed that code in `34917612`, and this fork is based on a newer upstream, so it includes that fix.
-4. Two new settings: `[XeFG] UnlockMFG` and `[XeFG] MaxInterpolatedFrames`, described under "Usage" below.
+4. **Fix for a Streamline exception during DLSSG initialization** (`proxies/Streamline_Proxy.h`): with `FGOutput=DLSSG`, `slSetD3DDevice` initializes NGX, which calls back into `D3D12Hooks::HookDevice` and re-enters `StreamlineProxy::InitWithD3D12` on the same thread. The nested `slInit` made Streamline throw and write a dump, after which OptiScaler reported "No DLSSG Support". Same-thread re-entrant calls are now skipped (the flag is `thread_local`, so other threads are unaffected). XeFG does not go through this code.
+5. Two new settings: `[XeFG] UnlockMFG` and `[XeFG] MaxInterpolatedFrames`, described under "Usage" below.
 
 ## Installation (Azur Promilia, Taiwan client)
 
