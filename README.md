@@ -3,12 +3,12 @@
 **中文** | [English](README.en.md)
 
 这是 [OptiScaler](https://github.com/optiscaler/OptiScaler) 的一个分支，基于官方 master 的 [`5685a918`](https://github.com/optiscaler/OptiScaler/commit/5685a918)（2026-11-27）。
-主要做了两件事：在 Intel XeFG 上解锁多倍插帧（最高 6×），并修复切换窗口时的一个闪退；另外修了 DLSSG 输出初始化时的一个崩溃。
+主要做了两件事：在 Intel XeFG 上解锁多倍插帧（最高 6×），并修复切换窗口时的一个闪退；另外修了 DLSSG 输出初始化时的一个崩溃，并支持搭配 [MFG Unlocker](https://github.com/dashdogy/MFG-Unlocker) 使用。
 目前只在《蓝色星原》台服（DX11，RTX 4070 Laptop，DLSS + XeFG）上测过，其他游戏理论上也能用，但没有验证。
 
 ## 做了哪些修改
 
-相对官方共改了 12 个文件，+416/−6 行。完整 diff 见本分支的提交记录。
+相对官方共改了 15 个文件，+487/−19 行。完整 diff 见本分支的提交记录。
 
 1. **XeFG 多倍插帧解锁**（`OptiScaler/proxies/XeFGUnlock.h`，新文件）
    - Intel 的 `libxess_fg.dll` 在非 Intel 显卡上会把插帧限制在 2×。这里在内存里修改已加载的 DLL 中的 5 处判断，把上限放开到 6×（插 5 帧），**磁盘上的文件不会被改动**。
@@ -20,7 +20,8 @@
    - 修复：加了一个全局"resize 进行中"标志 `MenuOverlayDx::ResizeGuard`。resize 前先关上这个标志，并等正在进行的覆盖层绘制结束，最多等 500 ms；绘制前用 `try_lock` 加锁，拿到锁后再检查一次标志。所有会 resize 或销毁交换链的路径都加了这个保护，包括 Dx11wDx12、FGHooks、wrapped swapchain 和 XeFG 的销毁。
    - 切窗口卡死的另一个原因是旧版会强行释放 XeFG 的 backbuffer，官方已在 `34917612` 删掉这段代码。本分支基于新版，自带这个修复。
 4. **修复 DLSSG 初始化时 Streamline 异常**（`proxies/Streamline_Proxy.h`）：`FGOutput=DLSSG` 时，`slSetD3DDevice` 会经 NGX 初始化回调到 `D3D12Hooks::HookDevice`，在同一线程里再次进入 `StreamlineProxy::InitWithD3D12`，嵌套的 `slInit` 让 Streamline 抛异常并写出 dump，随后 OptiScaler 提示 "No DLSSG Support"。现在同一线程的重入调用会直接跳过（标志为 `thread_local`，不影响其他线程）。用 XeFG 时不经过这段代码。
-5. 新增两个配置项：`[XeFG] UnlockMFG`、`[XeFG] MaxInterpolatedFrames`，说明见下面的"使用"。
+5. **兼容 MFG Unlocker**（`dllmain.cpp`、`XeFG_Dx12.cpp`）：MFG Unlocker 会自己给 `libxess_fg.dll` 打补丁，并把它移植的多帧模型放到 XeFG 里（N 卡上可以走张量核心）。和本分支一起用时有两个冲突：本分支的解锁先改了 DLL，MFG 就认不出来（`host_pair_not_profiled`）；XeFG 交换链带 `JITTERED_MV` 标志创建时，移植模型初始化失败（`XeFG: Invalid internal state`）。现在启动时如果 `LoadAsiPlugins` 已开启，且 plugins 目录里有 ProductName 为 `MFG Unlocker` 的 `.asi`，就自动关掉本分支的解锁，并且不再把 `JITTERED_MV` 传给 XeFG。只改仍为 auto 的设置，也不写回 ini。
+6. 新增三个配置项：`[XeFG] UnlockMFG`、`[XeFG] MaxInterpolatedFrames`、`[XeFG] StripJitteredMV`，说明见下面的"使用"。
 
 ## 安装（蓝色星原台服）
 
@@ -63,12 +64,23 @@ msbuild OptiScaler\OptiScaler.vcxproj -p:Configuration=Release -p:Platform=x64 -
 
 | 设置 | 说明 |
 |---|---|
-| `[XeFG] UnlockMFG` | 是否打 XeFG 解锁补丁，默认（auto）为 true |
+| `[XeFG] UnlockMFG` | 是否打 XeFG 解锁补丁，默认（auto）为 true；检测到 MFG Unlocker 时为 false |
+| `[XeFG] StripJitteredMV` | 不把 `JITTERED_MV` 标志传给 XeFG，默认（auto）为 false；检测到 MFG Unlocker 时为 true |
 | `[XeFG] MaxInterpolatedFrames` | 解锁后的插帧上限，范围 1～5，默认（auto）为 5，即 6× |
 | `[XeFG] InterpolationCount` | 当前插帧数：1 = 2×，2 = 3×……5 = 6×。也可以在菜单里改 |
 | `[XeFG] ForceBorderless` | 建议设为 true，XeFG 不支持独占全屏 |
 
 注意：XeFG 在 N 卡上用的是通用着色器，倍数越高，GPU 开销越大，延迟也越高。插帧前的基础帧率最好在 50 以上。
+
+### 可选：搭配 MFG Unlocker
+不装也完全能用。实测（《蓝色星原》，RTX 4070 Laptop，3×）和本分支自带的解锁比，GPU 占用只低了大约 3%，体感差别很小，一般没必要折腾。
+
+1. 需要本分支最新源码编译的 DLL（Releases 里的压缩包还没有这个功能），以及 MFG Unlocker 1.7.3 或更新版本。
+2. 把 MFG Unlocker 的 `MFGUnlocker.dll` 改名为 `MFGUnlocker.asi`，放进 `OptiScaler\plugins\`；`OptiScaler.ini` 里设 `[Plugins] LoadAsiPlugins=true`，`UnlockMFG` 和 `StripJitteredMV` 保持 auto。
+3. 蓝色星原：这个 `.asi` 也要和 `dxgi.dll` 用同一张证书签名，否则会被 ACE 拦截。
+4. 看日志确认：`OptiScaler.log` 里有 `MFG Unlocker found` 和 `XeFG unlock: disabled by config`；MFG 的设置页 Model 显示 `CUDA port`，Tensor cores 不再是 "no layer has run yet"。
+
+不传 `JITTERED_MV` 后，XeFG 不会从运动矢量里扣掉抖动，插出来的帧理论上可能有亚像素级的抖动，实测没看出来。
 
 ## 许可证
 

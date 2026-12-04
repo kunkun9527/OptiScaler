@@ -3,12 +3,12 @@
 [中文](README.md) | **English**
 
 This is a fork of [OptiScaler](https://github.com/optiscaler/OptiScaler), based on upstream master [`5685a918`](https://github.com/optiscaler/OptiScaler/commit/5685a918) (2026-11-27).
-It mainly adds two things: multi-frame generation on Intel XeFG, up to 6×, and a fix for a crash when switching windows. It also fixes a crash during DLSSG output initialization.
+It mainly adds two things: multi-frame generation on Intel XeFG, up to 6×, and a fix for a crash when switching windows. It also fixes a crash during DLSSG output initialization and works together with [MFG Unlocker](https://github.com/dashdogy/MFG-Unlocker).
 So far it has only been tested on *Azur Promilia* (Taiwan client; DX11, RTX 4070 Laptop, DLSS + XeFG). Other games should work too, but they are untested.
 
 ## Changes
 
-12 files changed compared with upstream, +416/−6 lines. See this branch's commit history for the full diff.
+15 files changed compared with upstream, +487/−19 lines. See this branch's commit history for the full diff.
 
 1. **XeFG multi-frame generation unlock** (`OptiScaler/proxies/XeFGUnlock.h`, new file)
    - On non-Intel GPUs, Intel's `libxess_fg.dll` caps frame generation at 2×. This fork patches 5 checks in the DLL after it has been loaded into memory, raising the cap to 6× (5 generated frames). **The file on disk is never modified.**
@@ -20,7 +20,8 @@ So far it has only been tested on *Azur Promilia* (Taiwan client; DX11, RTX 4070
    - Fix: a global "resize in progress" gate, `MenuOverlayDx::ResizeGuard`. Before a resize, the gate is closed and any overlay draw already in progress is allowed to finish (waiting at most 500 ms). The overlay takes its lock with `try_lock` and checks the gate again once it holds the lock. The guard covers every path that resizes or destroys a swapchain: Dx11wDx12, FGHooks, the wrapped swapchain, and XeFG teardown.
    - Window switching also used to hang because older builds forcibly released XeFG's backbuffers. Upstream removed that code in `34917612`, and this fork is based on a newer upstream, so it includes that fix.
 4. **Fix for a Streamline exception during DLSSG initialization** (`proxies/Streamline_Proxy.h`): with `FGOutput=DLSSG`, `slSetD3DDevice` initializes NGX, which calls back into `D3D12Hooks::HookDevice` and re-enters `StreamlineProxy::InitWithD3D12` on the same thread. The nested `slInit` made Streamline throw and write a dump, after which OptiScaler reported "No DLSSG Support". Same-thread re-entrant calls are now skipped (the flag is `thread_local`, so other threads are unaffected). XeFG does not go through this code.
-5. Two new settings: `[XeFG] UnlockMFG` and `[XeFG] MaxInterpolatedFrames`, described under "Usage" below.
+5. **MFG Unlocker compatibility** (`dllmain.cpp`, `XeFG_Dx12.cpp`): MFG Unlocker patches `libxess_fg.dll` itself and loads its ported multi-frame model into XeFG (on NVIDIA GPUs it can run on the tensor cores). Used with this fork there were two conflicts: our unlock had already patched the DLL, so MFG no longer recognized it (`host_pair_not_profiled`); and with the `JITTERED_MV` flag on the XeFG swapchain, the ported model failed to initialize (`XeFG: Invalid internal state`). Now, at startup, if `LoadAsiPlugins` is on and the plugins folder has an `.asi` whose ProductName is `MFG Unlocker`, this fork's unlock is turned off and `JITTERED_MV` is no longer passed to XeFG. Only settings left on auto are changed, and nothing is written back to the ini.
+6. Three new settings: `[XeFG] UnlockMFG`, `[XeFG] MaxInterpolatedFrames` and `[XeFG] StripJitteredMV`, described under "Usage" below.
 
 ## Installation (Azur Promilia, Taiwan client)
 
@@ -63,12 +64,23 @@ Related settings in `OptiScaler.ini`:
 
 | Setting | Description |
 |---|---|
-| `[XeFG] UnlockMFG` | Apply the XeFG unlock patches. Default (auto): true |
+| `[XeFG] UnlockMFG` | Apply the XeFG unlock patches. Default (auto): true; false when MFG Unlocker is detected |
+| `[XeFG] StripJitteredMV` | Don't pass the `JITTERED_MV` flag to XeFG. Default (auto): false; true when MFG Unlocker is detected |
 | `[XeFG] MaxInterpolatedFrames` | Maximum generated frames once unlocked, 1 to 5. Default (auto): 5, i.e. 6× |
 | `[XeFG] InterpolationCount` | Current generated frames: 1 = 2×, 2 = 3×, … 5 = 6×. Can also be changed in the menu |
 | `[XeFG] ForceBorderless` | Recommended: true. XeFG does not support exclusive fullscreen |
 
 Note: on NVIDIA GPUs, XeFG runs on generic shaders, so higher multipliers cost more GPU time and add more latency. A base frame rate of at least 50 FPS before frame generation is recommended.
+
+### Optional: with MFG Unlocker
+Everything works without it. In testing (*Azur Promilia*, RTX 4070 Laptop, 3×), GPU usage was only about 3% lower than with this fork's own unlock, and the difference was hard to notice, so it is usually not worth the effort.
+
+1. You need a DLL built from this branch's latest source (the archive on Releases does not have this yet) and MFG Unlocker 1.7.3 or newer.
+2. Rename MFG Unlocker's `MFGUnlocker.dll` to `MFGUnlocker.asi` and put it in `OptiScaler\plugins\`. In `OptiScaler.ini`, set `[Plugins] LoadAsiPlugins=true` and leave `UnlockMFG` and `StripJitteredMV` on auto.
+3. Azur Promilia: sign the `.asi` with the same certificate as `dxgi.dll`, or ACE will block it.
+4. To check: `OptiScaler.log` contains `MFG Unlocker found` and `XeFG unlock: disabled by config`; on MFG's settings page, Model shows `CUDA port` and Tensor cores no longer says "no layer has run yet".
+
+Without `JITTERED_MV`, XeFG no longer removes jitter from the motion vectors, so generated frames could in theory show sub-pixel jitter. None was visible in testing.
 
 ## License
 
