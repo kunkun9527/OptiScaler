@@ -360,7 +360,9 @@ bool XeFG_Dx12::CreateSwapchainInternal(IDXGIFactory* factory, ID3D12CommandQueu
     if (Config::Instance()->FGXeFGDepthInverted.value_or_default())
         params.initFlags |= XEFG_SWAPCHAIN_INIT_FLAG_INVERTED_DEPTH;
 
-    if (Config::Instance()->FGXeFGJitteredMV.value_or_default())
+    // MFG-Unlocker's ported multi-frame model fails to initialize with this flag (Invalid internal state)
+    if (Config::Instance()->FGXeFGJitteredMV.value_or_default() &&
+        !Config::Instance()->FGXeFGStripJitteredMV.value_or_default())
         params.initFlags |= XEFG_SWAPCHAIN_INIT_FLAG_JITTERED_MV;
 
     if (Config::Instance()->FGXeFGHighResMV.value_or_default())
@@ -371,6 +373,7 @@ bool XeFG_Dx12::CreateSwapchainInternal(IDXGIFactory* factory, ID3D12CommandQueu
 
     LOG_DEBUG("Inverted Depth: {}", Config::Instance()->FGXeFGDepthInverted.value_or_default());
     LOG_DEBUG("Jittered Velocity: {}", Config::Instance()->FGXeFGJitteredMV.value_or_default());
+    LOG_DEBUG("Strip Jittered Velocity flag: {}", Config::Instance()->FGXeFGStripJitteredMV.value_or_default());
     LOG_DEBUG("High Res MV: {}", Config::Instance()->FGXeFGHighResMV.value_or_default());
 
     if (Config::Instance()->FGXeFGDepthInverted.value_or_default())
@@ -491,7 +494,9 @@ bool XeFG_Dx12::CreateSwapchain1Internal(IDXGIFactory* factory, ID3D12CommandQue
     if (Config::Instance()->FGXeFGDepthInverted.value_or_default())
         params.initFlags |= XEFG_SWAPCHAIN_INIT_FLAG_INVERTED_DEPTH;
 
-    if (Config::Instance()->FGXeFGJitteredMV.value_or_default())
+    // MFG-Unlocker's ported multi-frame model fails to initialize with this flag (Invalid internal state)
+    if (Config::Instance()->FGXeFGJitteredMV.value_or_default() &&
+        !Config::Instance()->FGXeFGStripJitteredMV.value_or_default())
         params.initFlags |= XEFG_SWAPCHAIN_INIT_FLAG_JITTERED_MV;
 
     if (Config::Instance()->FGXeFGHighResMV.value_or_default())
@@ -502,6 +507,7 @@ bool XeFG_Dx12::CreateSwapchain1Internal(IDXGIFactory* factory, ID3D12CommandQue
 
     LOG_DEBUG("Inverted Depth: {}", Config::Instance()->FGXeFGDepthInverted.value_or_default());
     LOG_DEBUG("Jittered Velocity: {}", Config::Instance()->FGXeFGJitteredMV.value_or_default());
+    LOG_DEBUG("Strip Jittered Velocity flag: {}", Config::Instance()->FGXeFGStripJitteredMV.value_or_default());
     LOG_DEBUG("High Res MV: {}", Config::Instance()->FGXeFGHighResMV.value_or_default());
 
     if (Config::Instance()->FGXeFGDepthInverted.value_or_default())
