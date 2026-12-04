@@ -41,6 +41,7 @@ HWND GetProcessWindow();
 bool IsOverlaySwapchain(HWND hwnd, UINT width, UINT height);
 bool GetFileVersion(std::wstring dllPath, version_t* fileVersionOut, version_t* productVersionOut = nullptr);
 std::string GetFileVersionString(std::wstring dllPath);
+std::string GetFileInfoString(std::wstring dllPath, const wchar_t* name);
 bool IsSubpath(const std::filesystem::path& path, const std::filesystem::path& base);
 bool GetRealWindowsVersion(OSVERSIONINFOW& osInfo);
 std::string GetWindowsName(const OSVERSIONINFOW& os);

@@ -1631,6 +1631,42 @@ void CheckForExcludedProcess()
     _passThruMode = false;
 }
 
+// MFG Unlocker patches libxess_fg itself (our unlock would make it reject the module) and its ported
+// multi-frame model fails to initialize with the JITTERED_MV flag. Runs before the XeFG proxy is loaded,
+// plugins load later. Only touches settings left on auto.
+static void ApplyMfgUnlockerDefaults()
+{
+    auto config = Config::Instance();
+
+    if (!config->LoadAsiPlugins.value_or_default())
+        return;
+
+    std::filesystem::path pluginPath(config->PluginPath.value_or(L"plugins"));
+    std::error_code ec;
+
+    for (const auto& entry : std::filesystem::directory_iterator(pluginPath, ec))
+    {
+        std::wstring ext = entry.path().extension().wstring();
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](wchar_t c) { return std::towlower(c); });
+
+        if (!entry.is_regular_file() || ext != L".asi" ||
+            Util::GetFileInfoString(entry.path().wstring(), L"ProductName") != "MFG Unlocker")
+        {
+            continue;
+        }
+
+        if (!config->FGXeFGUnlockEnabled.has_value())
+            config->FGXeFGUnlockEnabled.set_volatile_value(false);
+
+        if (!config->FGXeFGStripJitteredMV.has_value())
+            config->FGXeFGStripJitteredMV.set_volatile_value(true);
+
+        LOG_INFO(L"MFG Unlocker found ({}): UnlockMFG = {}, StripJitteredMV = {}", entry.path().filename().wstring(),
+                 config->FGXeFGUnlockEnabled.value_or_default(), config->FGXeFGStripJitteredMV.value_or_default());
+        return;
+    }
+}
+
 void CheckMemoryForProxies()
 {
     FfxApiProxy::InitFfxDx12();
@@ -2055,6 +2091,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         // Check for working mode and attach hooks
         spdlog::info("");
         CheckWorkingMode();
+        ApplyMfgUnlockerDefaults();
         CheckMemoryForProxies();
 
         // OptiFG & Overlay Checks
