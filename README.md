@@ -70,10 +70,10 @@ msbuild OptiScaler\OptiScaler.vcxproj -p:Configuration=Release -p:Platform=x64 -
 | `[XeFG] InterpolationCount` | 当前插帧数：1 = 2×，2 = 3×……5 = 6×。也可以在菜单里改 |
 | `[XeFG] ForceBorderless` | 建议设为 true，XeFG 不支持独占全屏 |
 
-注意：XeFG 在 N 卡上用的是通用着色器，倍数越高，GPU 开销越大，延迟也越高。插帧前的基础帧率最好在 50 以上。
+注意：XeFG 在 N 卡上用的是通用着色器，倍数越高，GPU 开销越大，延迟也越高。插帧前的基础帧率最好在 50 以上。N 卡可以搭配下面的 MFG Unlocker，把一部分计算交给张量核心。
 
-### 可选：搭配 MFG Unlocker
-不装也完全能用。实测（《蓝色星原》，RTX 4070 Laptop，3×）和本分支自带的解锁比，GPU 占用只低了大约 3%，体感差别很小，一般没必要折腾。
+### 可选：搭配 MFG Unlocker（N 卡）
+MFG Unlocker 会把它移植的多帧模型放进 XeFG，在 N 卡上把其中的 int8 计算交给张量核心。实测（《蓝色星原》，RTX 4070 Laptop，3×）和本分支自带的解锁比，GPU 占用低了大约 5%。张量核心更强的显卡，收益可能更明显（目前只在 4070 Laptop 上测过）。
 
 1. 需要 Release `xefg-mfg-v2` 或更新版本的压缩包（v1 没有这个功能），以及 MFG Unlocker 1.7.3 或更新版本。张量核心路线只有 N 卡能用。
 2. 把 MFG Unlocker 的 `MFGUnlocker.dll` 改名为 `MFGUnlocker.asi`，放进 `OptiScaler\plugins\`；`OptiScaler.ini` 里设 `[Plugins] LoadAsiPlugins=true`，`UnlockMFG` 和 `StripJitteredMV` 保持 auto。

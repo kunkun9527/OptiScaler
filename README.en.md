@@ -70,10 +70,10 @@ Related settings in `OptiScaler.ini`:
 | `[XeFG] InterpolationCount` | Current generated frames: 1 = 2×, 2 = 3×, … 5 = 6×. Can also be changed in the menu |
 | `[XeFG] ForceBorderless` | Recommended: true. XeFG does not support exclusive fullscreen |
 
-Note: on NVIDIA GPUs, XeFG runs on generic shaders, so higher multipliers cost more GPU time and add more latency. A base frame rate of at least 50 FPS before frame generation is recommended.
+Note: on NVIDIA GPUs, XeFG runs on generic shaders, so higher multipliers cost more GPU time and add more latency. A base frame rate of at least 50 FPS before frame generation is recommended. On NVIDIA GPUs, you can add MFG Unlocker (below) to move part of the work to the tensor cores.
 
-### Optional: with MFG Unlocker
-Everything works without it. In testing (*Azur Promilia*, RTX 4070 Laptop, 3×), GPU usage was only about 3% lower than with this fork's own unlock, and the difference was hard to notice, so it is usually not worth the effort.
+### Optional: with MFG Unlocker (NVIDIA)
+MFG Unlocker loads its ported multi-frame model into XeFG and, on NVIDIA GPUs, runs the model's int8 work on the tensor cores. In testing (*Azur Promilia*, RTX 4070 Laptop, 3×), GPU usage was about 5% lower than with this fork's own unlock. GPUs with stronger tensor cores may gain more (so far only tested on the 4070 Laptop).
 
 1. You need the `xefg-mfg-v2` release archive or newer (v1 does not have this) and MFG Unlocker 1.7.3 or newer. The tensor-core path only works on NVIDIA GPUs.
 2. Rename MFG Unlocker's `MFGUnlocker.dll` to `MFGUnlocker.asi` and put it in `OptiScaler\plugins\`. In `OptiScaler.ini`, set `[Plugins] LoadAsiPlugins=true` and leave `UnlockMFG` and `StripJitteredMV` on auto.
