@@ -29,7 +29,7 @@ So far it has only been tested on *Azur Promilia* (Taiwan client; DX11, RTX 4070
 
 1. Fully exit the game and its launcher. Download `OptiScaler-XeFG-MFG-unlock-*.zip` from [Releases](https://github.com/kunkun9527/OptiScaler/releases).
 2. Copy **everything** in the archive into the folder that contains `AzurPromilia.exe`: `dxgi.dll`, `OptiScaler.ini`, `OptiScaler\`, `签名工具\` (signing tool) and the readme text file. The archive already includes the runtime libraries, such as `libxess_fg.dll` 1.3.1.78, so you don't need to install upstream OptiScaler.
-3. Double-click `签名工具\一键签名.bat` (one-click signing). When Windows asks whether to install the certificate, click **Yes**. You are done when you see `签名成功：Valid` (signed successfully).
+3. Double-click `签名工具\一键签名.bat` (one-click signing; it also signs plugins in `OptiScaler\plugins\`). When Windows asks whether to install the certificate, click **Yes**. You are done when you see `签名成功：Valid` (signed successfully).
 4. Start the game.
 
 **Why you sign it yourself:** ACE blocks an unsigned `dxgi.dll`: it shows `Unknown error (dxgi.dll)` and then closes the game. The DLL in the release is unsigned. The signing tool creates a certificate **on your own PC** that belongs only to you and is trusted only for the current user. The private key is deleted as soon as signing finishes, and you never import anyone else's certificate. The script source is in [`tools/sign/`](tools/sign/).
@@ -75,9 +75,9 @@ Note: on NVIDIA GPUs, XeFG runs on generic shaders, so higher multipliers cost m
 ### Optional: with MFG Unlocker
 Everything works without it. In testing (*Azur Promilia*, RTX 4070 Laptop, 3×), GPU usage was only about 3% lower than with this fork's own unlock, and the difference was hard to notice, so it is usually not worth the effort.
 
-1. You need a DLL built from this branch's latest source (the archive on Releases does not have this yet) and MFG Unlocker 1.7.3 or newer.
+1. You need the `xefg-mfg-v2` release archive or newer (v1 does not have this) and MFG Unlocker 1.7.3 or newer. The tensor-core path only works on NVIDIA GPUs.
 2. Rename MFG Unlocker's `MFGUnlocker.dll` to `MFGUnlocker.asi` and put it in `OptiScaler\plugins\`. In `OptiScaler.ini`, set `[Plugins] LoadAsiPlugins=true` and leave `UnlockMFG` and `StripJitteredMV` on auto.
-3. Azur Promilia: sign the `.asi` with the same certificate as `dxgi.dll`, or ACE will block it.
+3. Azur Promilia: after placing the `.asi`, exit the game and run `签名工具\一键签名.bat` again. It signs `dxgi.dll` together with any `.asi` or `.dll` in `OptiScaler\plugins\` that has no valid signature, using the same certificate; otherwise ACE blocks the plugin.
 4. To check: `OptiScaler.log` contains `MFG Unlocker found` and `XeFG unlock: disabled by config`; on MFG's settings page, Model shows `CUDA port` and Tensor cores no longer says "no layer has run yet".
 
 Without `JITTERED_MV`, XeFG no longer removes jitter from the motion vectors, so generated frames could in theory show sub-pixel jitter. None was visible in testing.

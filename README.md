@@ -29,7 +29,7 @@
 
 1. 完全退出游戏和启动器。到 [Releases](https://github.com/kunkun9527/OptiScaler/releases) 下载 `OptiScaler-XeFG-MFG-unlock-*.zip`。
 2. 把压缩包里的**全部内容**复制到 `AzurPromilia.exe` 所在的文件夹，包括 `dxgi.dll`、`OptiScaler.ini`、`OptiScaler\`、`签名工具\` 和说明文件。压缩包里已经带了 `libxess_fg.dll` 1.3.1.78 等运行库，不用再装官方版。
-3. 双击 `签名工具\一键签名.bat`。Windows 弹出“是否安装此证书”时点“是”，看到 `签名成功：Valid` 就完成了。
+3. 双击 `签名工具\一键签名.bat`（`OptiScaler\plugins\` 里有插件时会一起签）。Windows 弹出“是否安装此证书”时点“是”，看到 `签名成功：Valid` 就完成了。
 4. 启动游戏。
 
 **为什么要自己签名**：ACE 会拦截没签名的 `dxgi.dll`，报 `Unknown error (dxgi.dll)` 后关掉游戏。发布包里的 DLL 不带签名，签名工具会在**你自己的电脑上**生成一张只属于你的证书，只信任给当前用户，签完立刻删除私钥。整个过程不需要导入任何别人的证书。脚本源码在 [`tools/sign/`](tools/sign/)。
@@ -75,9 +75,9 @@ msbuild OptiScaler\OptiScaler.vcxproj -p:Configuration=Release -p:Platform=x64 -
 ### 可选：搭配 MFG Unlocker
 不装也完全能用。实测（《蓝色星原》，RTX 4070 Laptop，3×）和本分支自带的解锁比，GPU 占用只低了大约 3%，体感差别很小，一般没必要折腾。
 
-1. 需要本分支最新源码编译的 DLL（Releases 里的压缩包还没有这个功能），以及 MFG Unlocker 1.7.3 或更新版本。
+1. 需要 Release `xefg-mfg-v2` 或更新版本的压缩包（v1 没有这个功能），以及 MFG Unlocker 1.7.3 或更新版本。张量核心路线只有 N 卡能用。
 2. 把 MFG Unlocker 的 `MFGUnlocker.dll` 改名为 `MFGUnlocker.asi`，放进 `OptiScaler\plugins\`；`OptiScaler.ini` 里设 `[Plugins] LoadAsiPlugins=true`，`UnlockMFG` 和 `StripJitteredMV` 保持 auto。
-3. 蓝色星原：这个 `.asi` 也要和 `dxgi.dll` 用同一张证书签名，否则会被 ACE 拦截。
+3. 蓝色星原：放好 `.asi` 后先退出游戏，再运行一次 `签名工具\一键签名.bat`。它会把 `dxgi.dll` 和 `OptiScaler\plugins\` 里还没有有效签名的 `.asi`、`.dll` 用同一张证书一起签，否则 ACE 会拦截插件。
 4. 看日志确认：`OptiScaler.log` 里有 `MFG Unlocker found` 和 `XeFG unlock: disabled by config`；MFG 的设置页 Model 显示 `CUDA port`，Tensor cores 不再是 "no layer has run yet"。
 
 不传 `JITTERED_MV` 后，XeFG 不会从运动矢量里扣掉抖动，插出来的帧理论上可能有亚像素级的抖动，实测没看出来。
